@@ -8,6 +8,7 @@ from ._forward import _quantized_block
 
 def _quantization(writer: _Writer, scale: int, color: bool) -> list[int]:
     quant: list[int] = []
+    quant.resize(256)
     tables: int = 2 if color else 1
     writer.marker(0xdb)
     writer.word(2 + 65 * tables)
@@ -16,7 +17,9 @@ def _quantization(writer: _Writer, scale: int, color: bool) -> list[int]:
         for i in range(64):
             reference: int = _QUANT_00[i] if table == 0 else _QUANT_01[i]
             sample: int = max(1, min(255, (reference * scale + 50) // 100))
-            quant.append(sample)
+            at: int = table * 64 + i
+            quant[at] = sample << 18
+            quant[128 + at] = (1048576 + sample - 1) // sample
             writer.octet(sample)
     return quant
 
@@ -96,10 +99,10 @@ def jpeg_encode(pixels: bytearray, width: int, height: int, channels: int, strid
             else:
                 _color_samples(pixels, samples, width, height, stride, x, y)
             for block in range(y_blocks):
-                _quantized_block(samples, block * 64, scratch, transform, coefficients, order, quant, 0)
-                predictors[0] = _encode_block(writer, coefficients, codes, 0, predictors[0])
+                last_y: int = _quantized_block(samples, block * 64, scratch, transform, coefficients, order, quant, 0)
+                predictors[0] = _encode_block(writer, coefficients, codes, 0, predictors[0], last_y)
             for channel in range(1, channels):
                 base: int = (y_blocks + channel - 1) * 64
-                _quantized_block(samples, base, scratch, transform, coefficients, order, quant, 64)
-                predictors[channel] = _encode_block(writer, coefficients, codes, 512, predictors[channel])
+                last_chroma: int = _quantized_block(samples, base, scratch, transform, coefficients, order, quant, 64)
+                predictors[channel] = _encode_block(writer, coefficients, codes, 512, predictors[channel], last_chroma)
     return writer.finish()

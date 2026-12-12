@@ -29,6 +29,12 @@ def _forward_line(src: list[int], dst: list[int], start: int, out: int, step: in
     d1: int = x1 - x6
     d2: int = x2 - x5
     d3: int = x3 - x4
+    if (d0 | d1 | d2 | d3) == 0:
+        dst[out + step] = 0
+        dst[out + step * 3] = 0
+        dst[out + step * 5] = 0
+        dst[out + step * 7] = 0
+        return
     dst[out + step] = (8035 * d0 + 6811 * d1 + 4551 * d2 + 1598 * d3 + bias) >> shift
     dst[out + step * 3] = (6811 * d0 - 1598 * d1 - 8035 * d2 - 4551 * d3 + bias) >> shift
     dst[out + step * 5] = (4551 * d0 - 8035 * d1 + 1598 * d2 + 6811 * d3 + bias) >> shift
@@ -36,15 +42,25 @@ def _forward_line(src: list[int], dst: list[int], start: int, out: int, step: in
 
 
 def _quantized_block(samples: list[int], base: int, scratch: list[int], transform: list[int],
-                     coefficients: list[int], order: list[int], quant: list[int], table: int) -> None:
+                     coefficients: list[int], order: list[int], quant: list[int], table: int) -> int:
     # Keep five fractional bits between passes, then quantize directly
     # from Q19. Both passes fit signed 32-bit intermediate arithmetic.
     for row in range(8):
         _forward_line(samples, scratch, base + row * 8, row * 8, 1, 9)
     for column in range(8):
         _forward_line(scratch, transform, column, column, 8, 0)
+    last: int = 0
     for i in range(64):
         value: int = transform[order[i]]
-        divisor: int = quant[table + i] << 19
-        magnitude: int = (abs(value) + (divisor >> 1)) // divisor
+        # This has the same rounding as dividing by q * 2^19. The Q19
+        # DC bound follows from the largest cosine-row absolute sum
+        # (46344), the source bound (128) and the first-pass rounding.
+        # After the shift, numerator < 1154. The ceiling reciprocal
+        # error is below 1154/2^20, less than the gap 1/255 to a new bin.
+        at: int = table + i
+        numerator: int = (abs(value) + quant[at]) >> 19
+        magnitude: int = (numerator * quant[128 + at]) >> 20
         coefficients[i] = -magnitude if value < 0 else magnitude
+        if magnitude != 0:
+            last = i
+    return last

@@ -4,23 +4,31 @@ import sys
 from jpeg import jpeg_encode
 
 
-def main(args: list[str]) -> int:
-    first: int = len(args) - 8
-    if first < 0:
-        return 2
+def _encode_file(args: list[str], first: int) -> None:
     source: list[int] = fs.read_bytes(args[first])
     raster: bytearray = bytearray(len(source))
     for i in range(len(source)):
         raster[i] = u8(source[i])
+    width: int = int(args[first + 2])
+    height: int = int(args[first + 3])
+    channels: int = int(args[first + 4])
+    stride: int = int(args[first + 5])
+    quality: int = int(args[first + 6])
+    subsample: bool = args[first + 7] == "420"
+    result: bytearray = jpeg_encode(raster, width, height, channels, stride, quality, subsample)
+    output: list[int] = []
+    output.resize(len(result))
+    for i in range(len(result)):
+        output[i] = int(result[i])
+    fs.write_bytes(args[first + 1], output)
+
+
+def main(args: list[str]) -> int:
+    first: int = len(args) - 8
+    if first < 0:
+        return 2
     try:
-        result: bytearray = jpeg_encode(raster, int(args[first + 2]), int(args[first + 3]),
-                                        int(args[first + 4]), int(args[first + 5]),
-                                        int(args[first + 6]), args[first + 7] == "420")
-        output: list[int] = []
-        output.resize(len(result))
-        for i in range(len(result)):
-            output[i] = int(result[i])
-        fs.write_bytes(args[first + 1], output)
+        _encode_file(args, first)
     except ValueError as error:
         eprint(str(error))
         return 1

@@ -84,16 +84,16 @@ def _category(value: int) -> int:
 
 
 def _symbol(writer: _Writer, code: int, value: int, category: int) -> None:
-    writer.bits(code >> 5, code & 31)
-    if category > 0:
-        amplitude: int = value
-        if amplitude < 0:
-            amplitude += (1 << category) - 1
-        writer.bits(amplitude, category)
+    amplitude: int = value
+    if amplitude < 0:
+        amplitude += (1 << category) - 1
+    # Up to 16 code bits, 11 amplitude bits and 7 buffered bits fit
+    # the native 64-bit int, including on the ARMv7 backend.
+    writer.bits(((code >> 5) << category) | amplitude, (code & 31) + category)
 
 
 def _encode_block(writer: _Writer, coefficients: list[int], codes: list[int],
-                  dc_base: int, previous: int) -> int:
+                  dc_base: int, previous: int, last: int) -> int:
     dc: int = coefficients[0]
     difference: int = dc - previous
     category: int = _category(difference)
@@ -101,7 +101,7 @@ def _encode_block(writer: _Writer, coefficients: list[int], codes: list[int],
 
     ac_base: int = dc_base + 256
     zeros: int = 0
-    for index in range(1, 64):
+    for index in range(1, last + 1):
         sample: int = coefficients[index]
         if sample == 0:
             zeros += 1
@@ -114,7 +114,7 @@ def _encode_block(writer: _Writer, coefficients: list[int], codes: list[int],
             ac: int = codes[ac_base + (zeros << 4) + ac_category]
             _symbol(writer, ac, sample, ac_category)
             zeros = 0
-    if zeros > 0:
+    if last < 63:
         eob: int = codes[ac_base]
         writer.bits(eob >> 5, eob & 31)
     return dc
