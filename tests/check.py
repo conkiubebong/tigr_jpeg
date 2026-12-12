@@ -103,6 +103,11 @@ def fixtures():
                 yield Fixture(f"color-{width}x{height}-{subsampling}-{quality}",
                               generated(width, height, 3, index, quality=quality, subsampling=subsampling,
                                         optimize=bool(index % 2)), 5, 1.1)
+    for width, height in ((2, 1), (3, 1), (2, 7), (4, 7)):
+        for subsampling in (1, 2):
+            # Pillow uses different chroma interpolation on very narrow rasters.
+            yield Fixture(f"chroma-edge-{width}x{height}-{subsampling}",
+                          generated(width, height, 3, width, quality=95, subsampling=subsampling), 12, 5)
     for restart in ("restart_marker_blocks", "restart_marker_rows"):
         options = {restart: 2}
         encoded = generated(89, 75, 3, 4, quality=91, subsampling=2, **options)
