@@ -51,9 +51,11 @@ jobs:
         shell: pwsh
         run: |
           foreach ($target in @('windows-x64', 'linux-x64', 'macos-x64', 'macos-arm64', 'android-arm64', 'android-armv7')) {
-            $name = if ($target -eq 'windows-x64') { 'jpeg-test.exe' } else { 'jpeg-test' }
+            $suffix = if ($target -eq 'windows-x64') { '.exe' } else { '' }
             $null = New-Item -ItemType Directory -Path "dist/$target" -Force
-            & "$env:RUNNER_TEMP/daomai.exe" build tests/driver.tg --release --strict --path . --path tigr/compiler --target $target -o "dist/$target/$name"
+            & "$env:RUNNER_TEMP/daomai.exe" build tests/driver.tg --release --strict --path . --path tigr/compiler --target $target -o "dist/$target/jpeg-test$suffix"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & "$env:RUNNER_TEMP/daomai.exe" build tests/encode_driver.tg --release --strict --path . --path tigr/compiler --target $target -o "dist/$target/jpeg-encode-test$suffix"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           $root = (Resolve-Path dist).Path
@@ -112,10 +114,17 @@ jobs:
               assert sha256((dist / name).read_bytes()).hexdigest() == digest, name
           PY
           executable="$PWD/dist/$TARGET/jpeg-test"
-          if [[ "$TARGET" == windows-x64 ]]; then executable="$executable.exe"; fi
-          chmod +x "$executable"
+          encoder="$PWD/dist/$TARGET/jpeg-encode-test"
+          if [[ "$TARGET" == windows-x64 ]]; then
+            executable="$executable.exe"
+            encoder="$encoder.exe"
+          fi
+          chmod +x "$executable" "$encoder"
           if [[ "$TARGET" == macos-* ]]; then
             test "$(lipo -archs "$executable")" = "$(uname -m)"
+            test "$(lipo -archs "$encoder")" = "$(uname -m)"
             codesign --verify --strict "$executable"
+            codesign --verify --strict "$encoder"
           fi
           python tests/check.py "$executable" --work "$RUNNER_TEMP"
+          python tests/check_encode.py "$encoder" "$executable" --work "$RUNNER_TEMP"

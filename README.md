@@ -1,6 +1,6 @@
 # Tigr JPEG
 
-Tigr JPEG exposes the `jpeg` module. It reads JPEG frame headers and decodes baseline sequential Huffman JPEG to Gray8 or RGB8. The library is written in Tigr and needs no external decoder.
+Tigr JPEG exposes the `jpeg` module. It reads JPEG frame headers and decodes or encodes baseline sequential Huffman JPEG. The library is written in Tigr and has no runtime dependency on a system codec.
 
 ## Source use
 
@@ -8,17 +8,20 @@ Build with this checkout on the Tigr import path. For a manual source install, c
 
 ```python
 import fs
-from jpeg import JpegInfo, JpegImage, jpeg_probe, jpeg_decode
+from jpeg import JpegInfo, JpegImage, jpeg_probe, jpeg_decode, jpeg_encode
 
 data: list[int] = fs.read_bytes("photo.jpg")
 info: JpegInfo = jpeg_probe(data)
 print(info.width, info.height, info.components)
 image: JpegImage = jpeg_decode(data, 16777216)
 print(image.width, image.height, image.channels)
+encoded: bytearray = jpeg_encode(image.pixels, image.width, image.height,
+                                 image.channels, image.width * image.channels, 85)
 ```
 
 - `jpeg_probe(data)` returns dimensions, component count, sample depth and the low octet of the SOF marker. It stops after validating the frame header. A height of zero indicates a deferred height.
 - `jpeg_decode(data, max_pixels=16777216)` returns tightly packed row-major `image.pixels`, a `bytearray` with one grayscale channel or three channels in RGB order. It checks the pixel budget before allocating sample storage.
+- `jpeg_encode(pixels, width, height, channels, stride, quality=85, subsample_420=False)` returns independently owned JFIF bytes as a `bytearray`. Pass Gray8 (`channels=1`) or interleaved RGB8 (`channels=3`). Supply `height` complete input rows with a byte stride of at least `width * channels`. Dimensions are 1 through 65535 and quality is 1 through 100 inclusive. Color defaults to 4:4:4 and accepts 4:2:0 through `subsample_420=True`. The encoder emits one baseline scan with Annex K Huffman tables. It skips row padding and raises `ValueError` on invalid arguments.
 - The decoder handles 8-bit SOF0, transmitted quantization and Huffman tables, byte stuffing, restarts, a single interleaved scan or separate component scans, and JFIF-style chroma interpolation. It recognizes Adobe RGB and the standard RGB component names. Invalid data and unsupported modes raise `ValueError`. Progressive JPEG is available through frame inspection. Decoding progressive, CMYK/YCCK, arithmetic, lossless and deferred-height frames remains pending.
 
 Use a DaoMai compiler with the ARM buffer operations from Tigr commit `5b61942` or later for ARM targets. No versioned module ZIP is published yet.
@@ -27,10 +30,12 @@ Use a DaoMai compiler with the ARM buffer operations from Tigr commit `5b61942` 
 
 ```sh
 daomai build tests/driver.tg --release --strict --path . -o jpeg-test
+daomai build tests/encode_driver.tg --release --strict --path . -o jpeg-encode-test
 python3 -m pip install Pillow==13.0.0
 python3 tests/check.py ./jpeg-test
+python3 tests/check_encode.py ./jpeg-encode-test ./jpeg-test
 ```
 
-On Windows use `-o jpeg-test.exe`. The driver is a test utility. The conformance checks generate JPEG inputs independently with Pillow and with a minimal marker writer, verify geometry and pixels, and test truncation, restart order, malformed tables, the pixel budget and unsupported coding modes.
+Use an `.exe` suffix for both drivers on Windows. The decoder checks cover independently generated JPEGs, truncation, restart order, malformed tables and pixel budgets. The encoder checks validate headers, sampling, quantization tables, byte stuffing, odd dimensions, padded rows and decoded pixels against Pillow.
 
 The parser and decoder follow [ITU-T T.81](https://www.itu.int/rec/T-REC-T.81-199209-I/en). The implementation is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).

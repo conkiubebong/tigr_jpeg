@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+
+def _forward_line(src: list[int], dst: list[int], start: int, out: int, step: int, shift: int) -> None:
+    # The Q14 cosine basis includes a factor of one half per axis.
+    # Mirrored samples share each even term and reverse each odd term.
+    x0: int = src[start]
+    x1: int = src[start + step]
+    x2: int = src[start + step * 2]
+    x3: int = src[start + step * 3]
+    x4: int = src[start + step * 4]
+    x5: int = src[start + step * 5]
+    x6: int = src[start + step * 6]
+    x7: int = src[start + step * 7]
+    s0: int = x0 + x7
+    s1: int = x1 + x6
+    s2: int = x2 + x5
+    s3: int = x3 + x4
+    e0: int = s0 + s3
+    e1: int = s1 + s2
+    e2: int = s0 - s3
+    e3: int = s1 - s2
+    bias: int = (1 << shift) >> 1
+    dst[out] = ((e0 + e1) * 5793 + bias) >> shift
+    dst[out + step * 2] = (e2 * 7568 + e3 * 3135 + bias) >> shift
+    dst[out + step * 4] = ((e0 - e1) * 5793 + bias) >> shift
+    dst[out + step * 6] = (e2 * 3135 - e3 * 7568 + bias) >> shift
+    d0: int = x0 - x7
+    d1: int = x1 - x6
+    d2: int = x2 - x5
+    d3: int = x3 - x4
+    dst[out + step] = (8035 * d0 + 6811 * d1 + 4551 * d2 + 1598 * d3 + bias) >> shift
+    dst[out + step * 3] = (6811 * d0 - 1598 * d1 - 8035 * d2 - 4551 * d3 + bias) >> shift
+    dst[out + step * 5] = (4551 * d0 - 8035 * d1 + 1598 * d2 + 6811 * d3 + bias) >> shift
+    dst[out + step * 7] = (1598 * d0 - 4551 * d1 + 6811 * d2 - 8035 * d3 + bias) >> shift
+
+
+def _quantized_block(samples: list[int], base: int, scratch: list[int], transform: list[int],
+                     coefficients: list[int], order: list[int], quant: list[int], table: int) -> None:
+    # Keep five fractional bits between passes, then quantize directly
+    # from Q19. Both passes fit signed 32-bit intermediate arithmetic.
+    for row in range(8):
+        _forward_line(samples, scratch, base + row * 8, row * 8, 1, 9)
+    for column in range(8):
+        _forward_line(scratch, transform, column, column, 8, 0)
+    for i in range(64):
+        value: int = transform[order[i]]
+        divisor: int = quant[table + i] << 19
+        magnitude: int = (abs(value) + (divisor >> 1)) // divisor
+        coefficients[i] = -magnitude if value < 0 else magnitude
