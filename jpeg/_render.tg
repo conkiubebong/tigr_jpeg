@@ -17,6 +17,16 @@ class JpegImage:
         self.pixels = bytearray(width * height * channels)
 
 
+class _HorizontalRow:
+    index: int
+    values: list[int]
+
+    def __init__(self, width: int) -> None:
+        self.index = -1
+        self.values = []
+        self.values.resize(width)
+
+
 class _Rows:
     width: int
     horizontal: bool
@@ -24,6 +34,8 @@ class _Rows:
     right: list[int]
     fraction: list[int]
     row: bytearray
+    even: _HorizontalRow
+    odd: _HorizontalRow
 
     def __init__(self, width: int, plane: _Plane, max_h: int) -> None:
         self.width = width
@@ -32,6 +44,9 @@ class _Rows:
         self.right = []
         self.fraction = []
         self.row = bytearray(width)
+        cache_width: int = width if self.horizontal else 0
+        self.even = _HorizontalRow(cache_width)
+        self.odd = _HorizontalRow(cache_width)
         if self.horizontal:
             scale: int = 2 * max_h
             for x in range(width):
@@ -48,22 +63,43 @@ class _Rows:
         scale: int = 2 * max_v
         center: int = (2 * y + 1) * plane.vertical - max_v
         low: int = center // scale
-        top: int = plane.offset + max(0, low) * plane.stride
-        bottom: int = plane.offset + min(plane.height - 1, low + 1) * plane.stride
+        top: int = max(0, low)
+        bottom: int = min(plane.height - 1, low + 1)
         fy: int = (center - low * scale) * 256 // scale
         if self.horizontal:
-            for x in range(self.width):
-                left: int = self.left[x]
-                right: int = self.right[x]
-                fx: int = self.fraction[x]
-                a: int = int(samples[top + left]) * (256 - fx) + int(samples[top + right]) * fx
-                b: int = int(samples[bottom + left]) * (256 - fx) + int(samples[bottom + right]) * fx
-                value: int = (a * (256 - fy) + b * fy + 32768) >> 16
-                self.row[x] = u8(value)
+            # The two adjacent input rows have different parity. Cache their
+            # horizontal interpolation in Q8 and round only after both axes.
+            if (top & 1) == 0:
+                self._interpolate(samples, plane, top, bottom, fy, self.even, self.odd)
+            else:
+                self._interpolate(samples, plane, top, bottom, fy, self.odd, self.even)
         else:
+            a: int = plane.offset + top * plane.stride
+            b: int = plane.offset + bottom * plane.stride
             for x in range(self.width):
-                sample: int = (int(samples[top + x]) * (256 - fy) + int(samples[bottom + x]) * fy + 128) >> 8
+                sample: int = (int(samples[a + x]) * (256 - fy) + int(samples[b + x]) * fy + 128) >> 8
                 self.row[x] = u8(sample)
+
+    def _expand(self, samples: bytearray, plane: _Plane, y: int, cached: _HorizontalRow) -> None:
+        if cached.index == y:
+            return
+        offset: int = plane.offset + y * plane.stride
+        for x in range(self.width):
+            fraction: int = self.fraction[x]
+            cached.values[x] = int(samples[offset + self.left[x]]) * (256 - fraction) + int(samples[offset + self.right[x]]) * fraction
+        cached.index = y
+
+    def _interpolate(self, samples: bytearray, plane: _Plane, top: int, bottom: int, fy: int,
+                     a: _HorizontalRow, b: _HorizontalRow) -> None:
+        self._expand(samples, plane, top, a)
+        if top == bottom or fy == 0:
+            for x in range(self.width):
+                self.row[x] = u8((a.values[x] + 128) >> 8)
+            return
+        self._expand(samples, plane, bottom, b)
+        for x in range(self.width):
+            value: int = (a.values[x] * (256 - fy) + b.values[x] * fy + 32768) >> 16
+            self.row[x] = u8(value)
 
 
 def _render(frame: _Frame, samples: bytearray, adobe: int, jfif: bool) -> JpegImage:
