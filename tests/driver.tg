@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+import fs
+import sys
+from jpeg import JpegImage, JpegInfo, jpeg_decode, jpeg_probe
+
+
+def main(args: list[str]) -> int:
+    length: int = len(args)
+    if length < 3:
+        return 2
+    mode: str = args[length - 3]
+    path: str = args[length - 2]
+    parameter: str = args[length - 1]
+    data: list[int] = fs.read_bytes(path)
+    try:
+        if mode == "probe":
+            info: JpegInfo = jpeg_probe(data)
+            print(info.width, info.height, info.components, info.sample_depth, info.frame_marker)
+        elif mode == "decode":
+            image: JpegImage = jpeg_decode(data)
+            print(image.width, image.height, image.channels)
+            output: list[int] = []
+            output.resize(len(image.pixels))
+            for index in range(len(output)):
+                output[index] = int(image.pixels[index])
+            fs.write_bytes(parameter, output)
+        elif mode == "budget":
+            capped: JpegImage = jpeg_decode(data, int(parameter))
+            print(capped.width, capped.height, capped.channels)
+        else:
+            return 2
+    except ValueError as error:
+        eprint(str(error))
+        return 1
+    return 0
+
+
+sys.exit(main(sys.argv))

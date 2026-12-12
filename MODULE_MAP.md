@@ -1,0 +1,14 @@
+# Tigr JPEG module map
+
+| Path | Responsibility |
+| --- | --- |
+| `jpeg/__init__.tg` | Public `jpeg` import |
+| `jpeg/_headers.tg` | Frame geometry, component descriptors and metadata inspection |
+| `jpeg/_stream.tg` | Markers, bounded segments and entropy bit input |
+| `jpeg/_entropy.tg` | Quantization tables, canonical Huffman decoding and signed amplitudes |
+| `jpeg/_transform.tg` | Baseline block decoding and integer inverse DCT |
+| `jpeg/_decode.tg` | Scan sequencing, restart handling and plane storage |
+| `jpeg/_render.tg` | Chroma interpolation and packed grayscale or RGB output |
+| `tests/driver.tg`, `tests/check.py` | Native interface, reference checks and malformed inputs |
+
+The decoder is independent of other Tigr modules. Pillow is a test dependency.
