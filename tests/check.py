@@ -133,7 +133,6 @@ def malformed():
         + segment(0xC4, huffman(0, 1, 0) + huffman(0x10, 1, 0xF0))
         + scan((1,), "00000") + EOI
     )
-    yield "progressive", generated(11, 9, 3, 1, progressive=True)
     output = io.BytesIO()
     Image.new("CMYK", (3, 3), (0, 32, 64, 128)).save(output, "JPEG")
     yield "cmyk", output.getvalue()

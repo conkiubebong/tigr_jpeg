@@ -127,4 +127,5 @@ jobs:
             codesign --verify --strict "$encoder"
           fi
           python tests/check.py "$executable" --work "$RUNNER_TEMP"
+          python tests/check_progressive.py "$executable" --work "$RUNNER_TEMP"
           python tests/check_encode.py "$encoder" "$executable" --work "$RUNNER_TEMP"
