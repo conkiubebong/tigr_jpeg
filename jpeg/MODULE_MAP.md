@@ -18,4 +18,7 @@
 | `tests/check_progressive.py` | Progressive and baseline comparisons, scripted scans and malformed progression |
 | `tests/encode_driver.tg`, `tests/check_encode.py` | Native encoder conformance and invalid argument checks |
 
+| `jpeg/docs/` | User documentation; [index](docs/README.md) |
+| `jpeg/LICENSE-MIT`, `jpeg/LICENSE-APACHE` | Licence texts |
+
 The codec is independent of other Tigr modules. Pillow is a test dependency.
