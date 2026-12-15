@@ -1,6 +1,10 @@
 {
   "name": "tigr_jpeg",
   "description": "Native baseline JPEG encoding, baseline and progressive decoding, and metadata inspection written in Tigr.",
+  "summary": "Native JPEG codec: decodes baseline and progressive Huffman JPEG to Gray8 or RGB8, encodes baseline JPEG and reads metadata.",
+  "domain": "image",
+  "use_when": "Decode or encode JPEG images with no system codec; use tigr_image for PNG and GIF.",
+  "keywords": ["jpeg", "jpg", "dct", "baseline", "progressive", "huffman", "image encode", "image decode"],
   "latest": "v0.1.0",
   "versions": {
     "v0.1.0": {
