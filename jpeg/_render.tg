@@ -3,6 +3,14 @@ from ._headers import _Frame, _Plane
 from ._transform import _clip
 
 
+def _clamp(value: int) -> int:
+    if value < 0:
+        return 0
+    if value > 255:
+        return 255
+    return value
+
+
 class JpegImage:
     """Tightly packed row-major Gray8 or RGB8 pixels."""
     width: int
@@ -84,22 +92,29 @@ class _Rows:
         if cached.index == y:
             return
         offset: int = plane.offset + y * plane.stride
+        left: list[int] = self.left
+        right: list[int] = self.right
+        fractions: list[int] = self.fraction
+        values: list[int] = cached.values
         for x in range(self.width):
-            fraction: int = self.fraction[x]
-            cached.values[x] = int(samples[offset + self.left[x]]) * (256 - fraction) + int(samples[offset + self.right[x]]) * fraction
+            fraction: int = fractions[x]
+            values[x] = int(samples[offset + left[x]]) * (256 - fraction) + int(samples[offset + right[x]]) * fraction
         cached.index = y
 
     def _interpolate(self, samples: bytearray, plane: _Plane, top: int, bottom: int, fy: int,
                      a: _HorizontalRow, b: _HorizontalRow) -> None:
         self._expand(samples, plane, top, a)
+        row: bytearray = self.row
+        av: list[int] = a.values
         if top == bottom or fy == 0:
             for x in range(self.width):
-                self.row[x] = u8((a.values[x] + 128) >> 8)
+                row[x] = u8((av[x] + 128) >> 8)
             return
         self._expand(samples, plane, bottom, b)
+        bv: list[int] = b.values
+        inverse: int = 256 - fy
         for x in range(self.width):
-            value: int = (a.values[x] * (256 - fy) + b.values[x] * fy + 32768) >> 16
-            self.row[x] = u8(value)
+            row[x] = u8((av[x] * inverse + bv[x] * fy + 32768) >> 16)
 
 
 def _render(frame: _Frame, samples: bytearray, adobe: int, jfif: bool) -> JpegImage:
@@ -140,6 +155,21 @@ def _render(frame: _Frame, samples: bytearray, adobe: int, jfif: bool) -> JpegIm
     ar: _Rows = _Rows(width, a, frame.max_h)
     br: _Rows = _Rows(width, b, frame.max_h)
     cr: _Rows = _Rows(width, c, frame.max_h)
+    # Chroma terms are exact integers per sample value, so tables replace the multiplies.
+    red_from_cr: list[int] = []
+    green_from_cb: list[int] = []
+    green_from_cr: list[int] = []
+    blue_from_cb: list[int] = []
+    for v in range(256):
+        centered: int = v - 128
+        red_from_cr.append((91881 * centered + 32768) >> 16)
+        green_from_cb.append(-22554 * centered + 32768)
+        green_from_cr.append(-46802 * centered)
+        blue_from_cb.append((116130 * centered + 32768) >> 16)
+    pixels: bytearray = image.pixels
+    arow: bytearray = ar.row
+    brow: bytearray = br.row
+    crow: bytearray = cr.row
     at: int = 0
     for y in range(height):
         ar.sample(samples, a, y, frame.max_v)
@@ -147,17 +177,24 @@ def _render(frame: _Frame, samples: bytearray, adobe: int, jfif: bool) -> JpegIm
         cr.sample(samples, c, y, frame.max_v)
         if rgb:
             for x in range(width):
-                image.pixels[at] = ar.row[x]
-                image.pixels[at + 1] = br.row[x]
-                image.pixels[at + 2] = cr.row[x]
+                pixels[at] = arow[x]
+                pixels[at + 1] = brow[x]
+                pixels[at + 2] = crow[x]
                 at += 3
         else:
             for x in range(width):
-                luma: int = int(ar.row[x])
-                cb: int = int(br.row[x]) - 128
-                chroma_red: int = int(cr.row[x]) - 128
-                image.pixels[at] = _clip(luma + ((91881 * chroma_red + 32768) >> 16))
-                image.pixels[at + 1] = _clip(luma + ((-22554 * cb - 46802 * chroma_red + 32768) >> 16))
-                image.pixels[at + 2] = _clip(luma + ((116130 * cb + 32768) >> 16))
+                luma: int = int(arow[x])
+                cb: int = int(brow[x])
+                chroma_red: int = int(crow[x])
+                r: int = luma + red_from_cr[chroma_red]
+                g: int = luma + ((green_from_cb[cb] + green_from_cr[chroma_red]) >> 16)
+                bl: int = luma + blue_from_cb[cb]
+                if (r | g | bl) & -256 != 0:
+                    r = _clamp(r)
+                    g = _clamp(g)
+                    bl = _clamp(bl)
+                pixels[at] = u8(r)
+                pixels[at + 1] = u8(g)
+                pixels[at + 2] = u8(bl)
                 at += 3
     return image
