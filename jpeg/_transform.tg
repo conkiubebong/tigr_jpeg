@@ -65,13 +65,9 @@ class _Block:
         if nonzero:
             for row in range(8):
                 _inverse_line(self.coefficients, self.scratch, row * 8, 1)
+            base: int = plane.offset + y * plane.stride + x
             for column in range(8):
-                _inverse_line(self.scratch, self.coefficients, column, 8)
-            for row in range(8):
-                at: int = plane.offset + (y + row) * plane.stride + x
-                for column in range(8):
-                    pixel: int = ((self.coefficients[row * 8 + column] + 134217728) >> 28) + 128
-                    samples[at + column] = _clip(pixel)
+                _inverse_column_store(self.scratch, column, samples, base + column, plane.stride)
         else:
             gray: u8 = _clip(((dc + 4) >> 3) + 128)
             for row in range(8):
@@ -79,6 +75,87 @@ class _Block:
                 for column in range(8):
                     samples[at2 + column] = gray
 
+
+def _store_clipped(samples: bytearray, at: int, value: int) -> None:
+    pixel: int = ((value + 134217728) >> 28) + 128
+    if pixel < 0:
+        pixel = 0
+    elif pixel > 255:
+        pixel = 255
+    samples[at] = u8(pixel)
+
+
+def _inverse_column_store(src: list[int], column: int, samples: bytearray, at: int, stride: int) -> None:
+    a0: int = src[column]
+    a1: int = src[column + 8]
+    a2: int = src[column + 16]
+    a3: int = src[column + 24]
+    a4: int = src[column + 32]
+    a5: int = src[column + 40]
+    a6: int = src[column + 48]
+    a7: int = src[column + 56]
+    dc: int = a0 * 5793
+    a4_scaled: int = a4 * 5793
+    even_plus: int = dc + a4_scaled
+    even_minus: int = dc - a4_scaled
+    mix0: int = a2 * 7568 + a6 * 3135
+    mix1: int = a2 * 3135 - a6 * 7568
+    even0: int = even_plus + mix0
+    even1: int = even_minus + mix1
+    even2: int = even_minus - mix1
+    even3: int = even_plus - mix0
+    odd0: int = 8035 * a1 + 6811 * a3 + 4551 * a5 + 1598 * a7
+    odd1: int = 6811 * a1 - 1598 * a3 - 8035 * a5 - 4551 * a7
+    odd2: int = 4551 * a1 - 8035 * a3 + 1598 * a5 + 6811 * a7
+    odd3: int = 1598 * a1 - 4551 * a3 + 6811 * a5 - 8035 * a7
+    t: int = ((even0 + odd0 + 134217728) >> 28) + 128
+    if t < 0:
+        t = 0
+    elif t > 255:
+        t = 255
+    samples[at] = u8(t)
+    t: int = ((even1 + odd1 + 134217728) >> 28) + 128
+    if t < 0:
+        t = 0
+    elif t > 255:
+        t = 255
+    samples[at + stride] = u8(t)
+    t: int = ((even2 + odd2 + 134217728) >> 28) + 128
+    if t < 0:
+        t = 0
+    elif t > 255:
+        t = 255
+    samples[at + 2 * stride] = u8(t)
+    t: int = ((even3 + odd3 + 134217728) >> 28) + 128
+    if t < 0:
+        t = 0
+    elif t > 255:
+        t = 255
+    samples[at + 3 * stride] = u8(t)
+    t: int = ((even3 - odd3 + 134217728) >> 28) + 128
+    if t < 0:
+        t = 0
+    elif t > 255:
+        t = 255
+    samples[at + 4 * stride] = u8(t)
+    t: int = ((even2 - odd2 + 134217728) >> 28) + 128
+    if t < 0:
+        t = 0
+    elif t > 255:
+        t = 255
+    samples[at + 5 * stride] = u8(t)
+    t: int = ((even1 - odd1 + 134217728) >> 28) + 128
+    if t < 0:
+        t = 0
+    elif t > 255:
+        t = 255
+    samples[at + 6 * stride] = u8(t)
+    t: int = ((even0 - odd0 + 134217728) >> 28) + 128
+    if t < 0:
+        t = 0
+    elif t > 255:
+        t = 255
+    samples[at + 7 * stride] = u8(t)
 
 def _inverse_line(src: list[int], dst: list[int], base: int, step: int) -> None:
     a0: int = src[base]
