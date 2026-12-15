@@ -1,9 +1,19 @@
 {
   "name": "tigr_jpeg",
   "description": "Native baseline JPEG encoding, baseline and progressive decoding, and metadata inspection written in Tigr.",
+  "latest": "v0.1.0",
+  "versions": {
+    "v0.1.0": {
+      "url": "https://github.com/conkiubebong/tigr_jpeg/releases/download/v0.1.0/tigr_jpeg-v0.1.0.zip",
+      "sha256": "f261b52dace8ebf019cf37cfca3871b0fcc6553535d3e48348a1234794325945",
+      "date": "2026-12-15",
+      "dependencies": {}
+    }
+  },
   "imports": [
     "jpeg"
   ],
-  "verified_targets": [],
-  "versions": {}
+  "verified_targets": [
+    "windows-x64"
+  ]
 }
