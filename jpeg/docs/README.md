@@ -1,4 +1,4 @@
-# tigr-jpeg documentation
+# tigr_jpeg documentation
 
 - [Decoding and probing](decoding.md): read dimensions, decode to pixels, limit memory.
 - [Encoding](encoding.md): pixel layout, quality, subsampling.

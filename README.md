@@ -1,4 +1,4 @@
-# tigr-jpeg
+# tigr_jpeg
 
 JPEG for Tigr, written in Tigr with no system codec: read frame headers, decode baseline and progressive Huffman JPEG to Gray8 or RGB8, and encode baseline JPEG.
 
@@ -7,7 +7,7 @@ JPEG for Tigr, written in Tigr with no system codec: read frame headers, decode 
 No version has been released yet. Use a checkout of this repository: pass it with `--path`, or copy the `jpeg/` directory into your project's `modules/` directory.
 
 ```
-daomai build app.tg --path path/to/tigr-jpeg
+daomai build app.tg --path path/to/tigr_jpeg
 ```
 
 ## Quick start

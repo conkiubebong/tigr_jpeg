@@ -1,7 +1,9 @@
 {
-  "name": "tigr-jpeg",
+  "name": "tigr_jpeg",
   "description": "Native baseline JPEG encoding, baseline and progressive decoding, and metadata inspection written in Tigr.",
-  "imports": ["jpeg"],
+  "imports": [
+    "jpeg"
+  ],
   "verified_targets": [],
   "versions": {}
 }
