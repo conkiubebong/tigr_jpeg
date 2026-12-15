@@ -3,3 +3,4 @@ modules/
 __tgcache__/
 *.exe
 *.zip
+work/

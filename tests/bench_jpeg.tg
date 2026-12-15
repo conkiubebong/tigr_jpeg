@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# 1920x1080 decode and encode timings (ms, best of 3). Needs the fixtures from tests/bench_ref.py.
+#   daomai build --path . tests/bench_jpeg.tg --release -o work/bench_jpeg.exe
+#   work/bench_jpeg.exe
+# tests/bench_jpeg.ps1 does both and prints the Pillow / OpenCV numbers.
+import time
+import fs
+from jpeg import JpegImage, jpeg_decode, jpeg_encode
+
+
+def report(name: str, t0: float, t1: float, check: int) -> None:
+    print("BENCH " + name + " " + str(int((t1 - t0) * 1000.0)) + " hash " + str(check))
+
+
+def digest(b: bytearray) -> int:
+    h: int = 17
+    for i in range(len(b)):
+        h = (h * 31 + int(b[i])) & 0xffffffff
+    return h
+
+
+def main() -> None:
+    baseline: list[int] = fs.read_bytes("work/bench.jpg")
+    progressive: list[int] = fs.read_bytes("work/bench_p.jpg")
+    rgb: list[int] = fs.read_bytes("work/bench.rgb")
+    raster: bytearray = bytearray(len(rgb))
+    for i in range(len(rgb)):
+        raster[i] = u8(rgb[i])
+    for rep in range(3):
+        t0: float = time.monotonic()
+        a: JpegImage = jpeg_decode(baseline)
+        t1: float = time.monotonic()
+        b: JpegImage = jpeg_decode(progressive)
+        t2: float = time.monotonic()
+        c: bytearray = jpeg_encode(raster, 1920, 1080, 3, 1920 * 3, 85, True)
+        t3: float = time.monotonic()
+        d: bytearray = jpeg_encode(raster, 1920, 1080, 3, 1920 * 3, 85, False)
+        t4: float = time.monotonic()
+        report("decode_baseline", t0, t1, digest(a.pixels))
+        report("decode_progressive", t1, t2, digest(b.pixels))
+        report("encode_420_q85", t2, t3, digest(c))
+        report("encode_444_q85", t3, t4, digest(d))
+
+
+main()
