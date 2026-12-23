@@ -40,7 +40,7 @@ jobs:
           Push-Location tigr
           try {
             $paths = @('compiler', 'compiler/native', 'compiler/pipeline', 'compiler/interp', 'compiler/rt', 'compiler/wasm',
-                       'vendor/tigr_pe', 'vendor/tigr_bytesutil', 'vendor/tigr_sha256') |
+                       'vendor/tigr-pe', 'vendor/tigr-bytesutil', 'vendor/tigr-sha256') |
               ForEach-Object { '--path'; $_ }
             & "$seed/daomai.exe" build cli/daomai.tg @paths -o "$env:RUNNER_TEMP/daomai.exe"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
